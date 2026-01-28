@@ -1,9 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Text, Modal, TouchableOpacity } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
+// Firebase
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './firebase';
+
+// Pantallas
+import Login from './Login';
+import Register from './Register';
+
 /* =========================
-   PASO 6: Datos humedales
+   Datos humedales
    ========================= */
 const humedales = [
   {
@@ -25,16 +33,34 @@ const humedales = [
 ];
 
 export default function App() {
-  /* =========================
-     PASO 8: Estado selección
-     ========================= */
+  // 🔐 Auth
+  const [user, setUser] = useState(null);
+  const [showRegister, setShowRegister] = useState(false);
+
+  // 🗺️ Mapa
   const [humedalSeleccionado, setHumedalSeleccionado] = useState(null);
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, setUser);
+    return unsub;
+  }, []);
+
+  /* =========================
+     LOGIN / REGISTRO
+     ========================= */
+  if (!user) {
+    return showRegister ? (
+      <Register onBack={() => setShowRegister(false)} />
+    ) : (
+      <Login onRegister={() => setShowRegister(true)} />
+    );
+  }
+
+  /* =========================
+     MAPA (USUARIO LOGUEADO)
+     ========================= */
   return (
     <View style={styles.container}>
-      {/* =========================
-         PASO 5 y 7: Mapa + marcadores
-         ========================= */}
       <MapView
         style={styles.map}
         initialRegion={{
@@ -47,10 +73,7 @@ export default function App() {
         {humedales.map((h) => (
           <Marker
             key={h.id}
-            coordinate={{
-              latitude: h.latitude,
-              longitude: h.longitude,
-            }}
+            coordinate={{ latitude: h.latitude, longitude: h.longitude }}
             title={h.nombre}
             description={h.ubicacion}
             onPress={() => setHumedalSeleccionado(h)}
@@ -58,14 +81,8 @@ export default function App() {
         ))}
       </MapView>
 
-      {/* =========================
-         PASO 9: Ficha técnica (Modal)
-         ========================= */}
-      <Modal
-        visible={humedalSeleccionado !== null}
-        animationType="slide"
-        transparent={false}
-      >
+      {/* Ficha técnica */}
+      <Modal visible={!!humedalSeleccionado} animationType="slide">
         <View style={styles.modal}>
           <Text style={styles.titulo}>
             {humedalSeleccionado?.nombre}
@@ -95,12 +112,8 @@ export default function App() {
    Estilos
    ========================= */
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  map: {
-    flex: 1,
-  },
+  container: { flex: 1 },
+  map: { flex: 1 },
   modal: {
     flex: 1,
     padding: 20,
