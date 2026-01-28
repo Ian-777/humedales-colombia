@@ -1,66 +1,97 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, Text, Modal, TouchableOpacity } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
-// Firebase
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from './firebase';
 
-// Pantallas
 import Login from './Login';
 import Register from './Register';
 
 /* =========================
-   Datos humedales
+   DATOS HUMEDALES
    ========================= */
 const humedales = [
   {
     id: 1,
-    nombre: "Humedal La Conejera",
-    ubicacion: "Bogotá",
-    descripcion: "Humedal urbano importante para aves.",
+    nombre: 'Humedal La Conejera',
+    ubicacion: 'Bogotá',
+    descripcion: 'Humedal urbano importante para aves.',
     latitude: 4.741,
     longitude: -74.113,
   },
   {
     id: 2,
-    nombre: "Ciénaga Grande de Santa Marta",
-    ubicacion: "Magdalena",
-    descripcion: "Complejo de humedales costeros.",
+    nombre: 'Ciénaga Grande de Santa Marta',
+    ubicacion: 'Magdalena',
+    descripcion: 'Complejo de humedales costeros.',
     latitude: 10.859,
     longitude: -74.454,
   },
 ];
 
 export default function App() {
-  // 🔐 Auth
   const [user, setUser] = useState(null);
   const [showRegister, setShowRegister] = useState(false);
-
-  // 🗺️ Mapa
   const [humedalSeleccionado, setHumedalSeleccionado] = useState(null);
 
+  /* =========================
+     AUTH LISTENER
+     ========================= */
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, setUser);
-    return unsub;
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return unsubscribe;
   }, []);
 
   /* =========================
-     LOGIN / REGISTRO
+     AUTH FUNCTIONS
+     ========================= */
+  const login = (email, password) => {
+    signInWithEmailAndPassword(auth, email, password)
+      .catch(error => alert(error.message));
+  };
+
+  const register = (email, password, confirmPassword) => {
+    if (password !== confirmPassword) {
+      alert('Las contraseñas no coinciden');
+      return;
+    }
+
+    createUserWithEmailAndPassword(auth, email, password)
+      .catch(error => alert(error.message));
+  };
+
+  const logout = () => {
+    signOut(auth);
+  };
+
+  /* =========================
+     LOGIN / REGISTER FLOW
      ========================= */
   if (!user) {
     return showRegister ? (
-      <Register onBack={() => setShowRegister(false)} />
+      <Register
+        onRegister={register}
+        goToLogin={() => setShowRegister(false)}
+      />
     ) : (
-      <Login onRegister={() => setShowRegister(true)} />
+      <Login
+        onLogin={login}
+        goToRegister={() => setShowRegister(true)}
+      />
     );
   }
 
   /* =========================
-     MAPA (USUARIO LOGUEADO)
+     MAPA PRINCIPAL
      ========================= */
   return (
     <View style={styles.container}>
+
+      <TouchableOpacity style={styles.logout} onPress={logout}>
+        <Text style={styles.logoutText}>Cerrar sesión</Text>
+      </TouchableOpacity>
+
       <MapView
         style={styles.map}
         initialRegion={{
@@ -70,7 +101,7 @@ export default function App() {
           longitudeDelta: 8,
         }}
       >
-        {humedales.map((h) => (
+        {humedales.map(h => (
           <Marker
             key={h.id}
             coordinate={{ latitude: h.latitude, longitude: h.longitude }}
@@ -81,8 +112,11 @@ export default function App() {
         ))}
       </MapView>
 
-      {/* Ficha técnica */}
-      <Modal visible={!!humedalSeleccionado} animationType="slide">
+      <Modal
+        visible={humedalSeleccionado !== null}
+        animationType="slide"
+        transparent={false}
+      >
         <View style={styles.modal}>
           <Text style={styles.titulo}>
             {humedalSeleccionado?.nombre}
@@ -109,11 +143,28 @@ export default function App() {
 }
 
 /* =========================
-   Estilos
+   ESTILOS
    ========================= */
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  map: { flex: 1 },
+  container: {
+    flex: 1,
+  },
+  map: {
+    flex: 1,
+  },
+  logout: {
+    position: 'absolute',
+    top: 40,
+    right: 20,
+    backgroundColor: '#2e7d32',
+    padding: 10,
+    borderRadius: 8,
+    zIndex: 10,
+  },
+  logoutText: {
+    color: '#fff',
+    fontWeight: 'bold',
+  },
   modal: {
     flex: 1,
     padding: 20,
@@ -131,7 +182,7 @@ const styles = StyleSheet.create({
   boton: {
     marginTop: 20,
     padding: 12,
-    backgroundColor: '#1e90ff',
+    backgroundColor: '#2e7d32',
     borderRadius: 5,
     alignItems: 'center',
   },
