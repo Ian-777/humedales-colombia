@@ -1,19 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Text, Modal, TouchableOpacity } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Text,
+  Modal,
+  TouchableOpacity,
+  TextInput,
+  ScrollView,
+} from 'react-native';
+
 import MapView, { Marker } from 'react-native-maps';
 
-import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+
+import {
+  collection,
+  addDoc,
+  getDocs,
+  query,
+  orderBy,
+} from 'firebase/firestore';
+
 import { auth } from './firebase';
+import { db } from './firebase';
 
 import Login from './Login';
 import Register from './Register';
 
 /* =========================
-   DATOS HUMEDALES
+   DATOS HUMEDALES (DEBEN EXISTIR EN FIRESTORE CON EL MISMO ID)
    ========================= */
 const humedales = [
   {
-    id: 1,
+    id: 'conejera',
     nombre: 'Humedal La Conejera',
     ubicacion: 'Bogotá',
     descripcion: 'Humedal urbano importante para aves.',
@@ -21,7 +45,7 @@ const humedales = [
     longitude: -74.113,
   },
   {
-    id: 2,
+    id: 'cienaga_santa_marta',
     nombre: 'Ciénaga Grande de Santa Marta',
     ubicacion: 'Magdalena',
     descripcion: 'Complejo de humedales costeros.',
@@ -33,7 +57,11 @@ const humedales = [
 export default function App() {
   const [user, setUser] = useState(null);
   const [showRegister, setShowRegister] = useState(false);
+
   const [humedalSeleccionado, setHumedalSeleccionado] = useState(null);
+
+  const [comentarios, setComentarios] = useState([]);
+  const [nuevoComentario, setNuevoComentario] = useState('');
 
   /* =========================
      AUTH LISTENER
@@ -47,8 +75,9 @@ export default function App() {
      AUTH FUNCTIONS
      ========================= */
   const login = (email, password) => {
-    signInWithEmailAndPassword(auth, email, password)
-      .catch(error => alert(error.message));
+    signInWithEmailAndPassword(auth, email, password).catch(error =>
+      alert(error.message)
+    );
   };
 
   const register = (email, password, confirmPassword) => {
@@ -57,12 +86,47 @@ export default function App() {
       return;
     }
 
-    createUserWithEmailAndPassword(auth, email, password)
-      .catch(error => alert(error.message));
+    createUserWithEmailAndPassword(auth, email, password).catch(error =>
+      alert(error.message)
+    );
   };
 
   const logout = () => {
     signOut(auth);
+  };
+
+  /* =========================
+     COMENTARIOS
+     ========================= */
+  const cargarComentarios = async (humedalId) => {
+    const q = query(
+      collection(db, 'humedales', humedalId, 'comentarios'),
+      orderBy('fecha', 'desc')
+    );
+
+    const snapshot = await getDocs(q);
+    const data = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+    }));
+
+    setComentarios(data);
+  };
+
+  const agregarComentario = async () => {
+    if (!nuevoComentario.trim()) return;
+
+    await addDoc(
+      collection(db, 'humedales', humedalSeleccionado.id, 'comentarios'),
+      {
+        texto: nuevoComentario,
+        userId: user.uid,
+        fecha: new Date(),
+      }
+    );
+
+    setNuevoComentario('');
+    cargarComentarios(humedalSeleccionado.id);
   };
 
   /* =========================
@@ -83,11 +147,10 @@ export default function App() {
   }
 
   /* =========================
-     MAPA PRINCIPAL
+     MAPA
      ========================= */
   return (
     <View style={styles.container}>
-
       <TouchableOpacity style={styles.logout} onPress={logout}>
         <Text style={styles.logoutText}>Cerrar sesión</Text>
       </TouchableOpacity>
@@ -104,19 +167,24 @@ export default function App() {
         {humedales.map(h => (
           <Marker
             key={h.id}
-            coordinate={{ latitude: h.latitude, longitude: h.longitude }}
+            coordinate={{
+              latitude: h.latitude,
+              longitude: h.longitude,
+            }}
             title={h.nombre}
             description={h.ubicacion}
-            onPress={() => setHumedalSeleccionado(h)}
+            onPress={() => {
+              setHumedalSeleccionado(h);
+              cargarComentarios(h.id);
+            }}
           />
         ))}
       </MapView>
 
-      <Modal
-        visible={humedalSeleccionado !== null}
-        animationType="slide"
-        transparent={false}
-      >
+      {/* =========================
+         MODAL FICHA TÉCNICA
+         ========================= */}
+      <Modal visible={!!humedalSeleccionado} animationType="slide">
         <View style={styles.modal}>
           <Text style={styles.titulo}>
             {humedalSeleccionado?.nombre}
@@ -130,8 +198,29 @@ export default function App() {
             {humedalSeleccionado?.descripcion}
           </Text>
 
+          <Text style={styles.subtitulo}>Comentarios</Text>
+
+          <ScrollView style={{ maxHeight: 150 }}>
+            {comentarios.map(c => (
+              <Text key={c.id} style={styles.comentario}>
+                • {c.texto}
+              </Text>
+            ))}
+          </ScrollView>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Escribe un comentario..."
+            value={nuevoComentario}
+            onChangeText={setNuevoComentario}
+          />
+
+          <TouchableOpacity style={styles.boton} onPress={agregarComentario}>
+            <Text style={styles.botonTexto}>Enviar comentario</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity
-            style={styles.boton}
+            style={[styles.boton, { backgroundColor: '#999' }]}
             onPress={() => setHumedalSeleccionado(null)}
           >
             <Text style={styles.botonTexto}>Cerrar</Text>
@@ -179,8 +268,25 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 10,
   },
-  boton: {
+  subtitulo: {
+    fontSize: 18,
+    fontWeight: 'bold',
     marginTop: 20,
+    marginBottom: 10,
+  },
+  comentario: {
+    fontSize: 14,
+    marginBottom: 5,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#2e7d32',
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 10,
+  },
+  boton: {
+    marginTop: 15,
     padding: 12,
     backgroundColor: '#2e7d32',
     borderRadius: 5,
